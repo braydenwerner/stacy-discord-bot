@@ -40,7 +40,7 @@ if ! command -v mcrcon >/dev/null 2>&1; then
   exit 1
 fi
 RCON_PASS="$(cat "$RCON_PASSWORD_FILE")"
-mcrcon -H 127.0.0.1 -P 25575 -p "$RCON_PASS" ${quoted}
+mcrcon -c -H 127.0.0.1 -P 25575 -p "$RCON_PASS" ${quoted}
 `);
 
   const trimmed = out.trim();

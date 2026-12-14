@@ -389,6 +389,9 @@ export function buildMinecraftStatusEmbed(
     if (health.playerSummary) {
       embed.addFields({ name: "Players", value: health.playerSummary });
     }
+    if (health.version) {
+      embed.addFields({ name: "Version", value: health.version });
+    }
   }
 
   if (health.connectAddress) {

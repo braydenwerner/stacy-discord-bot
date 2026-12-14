@@ -20,7 +20,7 @@ import { requireEquality } from "@/utils/equalityRole";
 import { getToolMessage } from "@/utils/getToolMessage";
 import { formatError, formatErrorForUser } from "@/utils/formatError";
 import { embedToText } from "@/utils/embedToText";
-import { toolData, toolError, toolOk } from "@/utils/toolResult";
+import { toolData, toolError } from "@/utils/toolResult";
 import type { EmbedBuilder, Message } from "discord.js";
 import { DynamicStructuredTool } from "@langchain/core/tools";
 import { z } from "zod";
@@ -40,11 +40,20 @@ async function lookupResult(
   );
 }
 
+/** start/stop always post their card, but still hand the data to the model. */
+function actionResult(embed: EmbedBuilder): string {
+  return toolData(
+    embedToText(embed) +
+      "\n\nThis card was already posted. If they also asked something else in the same message " +
+      "(e.g. the version or who is online), answer that from this data; otherwise reply with one short line.",
+  );
+}
+
 export const manageMinecraftTool = new DynamicStructuredTool({
   name: "manageMinecraft",
   description:
     "Control or inspect the AWS Minecraft server. " +
-    "Use start/wake/boot, stop/shut down, status (EC2 + port + service + players), " +
+    "Use start/wake/boot, stop/shut down, status (EC2 + port + service + players + Minecraft/Paper version), " +
     "logs (recent Paper/system logs), backups (S3 archive list), or metrics (CPU, EBS IOPS/throughput, network, load/mem/disk). " +
     "Anyone can start or inspect; stop requires Equality role, server admin, or bot owner. " +
     "Server console commands (whitelist, op, etc.) are only via /minecraft command — not this tool. " +
@@ -88,7 +97,7 @@ export const manageMinecraftTool = new DynamicStructuredTool({
         const health = await getMinecraftHealth();
         const embed = buildMinecraftStartEmbed(before, after, health);
         await message.reply({ embeds: [embed] });
-        return toolOk(`Minecraft start: EC2 ${after.state}`);
+        return actionResult(embed);
       }
 
       if (action === "logs" || action === "metrics") {
@@ -117,7 +126,7 @@ export const manageMinecraftTool = new DynamicStructuredTool({
       const health = await getMinecraftHealth();
       const embed = buildMinecraftStopEmbed(before, after, health);
       await message.reply({ embeds: [embed] });
-      return toolOk(`Minecraft stop: EC2 ${after.state}`);
+      return actionResult(embed);
     } catch (error) {
       console.error("[manageMinecraft]", formatError(error));
       const text = formatErrorForUser(error);

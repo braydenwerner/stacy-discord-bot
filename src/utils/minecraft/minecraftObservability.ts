@@ -26,6 +26,8 @@ export type MinecraftHealth = {
   portOpen: boolean | null;
   serviceActive: boolean | null;
   playerSummary: string | null;
+  /** e.g. "26.3 (Paper 26.3-277)"; null when the host can't be queried. */
+  version: string | null;
   connectAddress: string | null;
 };
 
@@ -307,6 +309,7 @@ export async function getMinecraftHealth(): Promise<MinecraftHealth> {
       portOpen: null,
       serviceActive: null,
       playerSummary: null,
+      version: null,
       connectAddress,
     };
   }
@@ -315,21 +318,44 @@ export async function getMinecraftHealth(): Promise<MinecraftHealth> {
 
   let serviceActive: boolean | null = null;
   let playerSummary: string | null = null;
+  let version: string | null = null;
 
   if (portOpen) {
     try {
+      // mcrcon -c: no ANSI color codes (they leaked into cards as "[0m").
+      // Version: Minecraft id from the jar's version.json, Paper build from
+      // the most recent startup banner in the journal.
       const out = await runOnMinecraftHost(`set -euo pipefail
 if systemctl is-active --quiet minecraft; then echo SVC:active; else echo SVC:inactive; fi
 if command -v mcrcon >/dev/null 2>&1; then
   RCON_PASS="$(grep '^rcon.password=' /opt/minecraft/server/server.properties 2>/dev/null | cut -d= -f2- || true)"
   if [[ -n "$RCON_PASS" ]]; then
-    PLAYERS="$(mcrcon -H 127.0.0.1 -P 25575 -p "$RCON_PASS" list 2>/dev/null | head -1 || true)"
+    PLAYERS="$(mcrcon -c -H 127.0.0.1 -P 25575 -p "$RCON_PASS" list 2>/dev/null | head -1 || true)"
     [[ -n "$PLAYERS" ]] && echo "PLAYERS:$PLAYERS"
   fi
 fi
+MCVER="$(unzip -p /opt/minecraft/server/server.jar version.json 2>/dev/null | grep -m1 '"id"' | cut -d'"' -f4 || true)"
+[[ -n "$MCVER" ]] && echo "MCVER:$MCVER"
+PAPER="$(journalctl -u minecraft --no-pager -o cat 2>/dev/null | grep -o 'running Paper version [^ ]*' | tail -1 | awk '{print $4}' || true)"
+[[ -n "$PAPER" ]] && echo "PAPER:$PAPER"
+true
 `);
       serviceActive = /SVC:active/.test(out);
-      playerSummary = out.match(/^PLAYERS:(.+)$/m)?.[1] ?? null;
+      playerSummary =
+        out
+          .match(/^PLAYERS:(.+)$/m)?.[1]
+          // eslint-disable-next-line no-control-regex
+          ?.replace(/\u001b\[[0-9;]*m/g, "")
+          .trim() || null;
+      const mcVersion = out.match(/^MCVER:(.+)$/m)?.[1]?.trim();
+      // "26.3-277-ver/26.3@1f0289c" -> "26.3-277"
+      const paperBuild = out
+        .match(/^PAPER:(.+)$/m)?.[1]
+        ?.trim()
+        .replace(/^(\d[\d.]*-\d+).*$/, "$1");
+      if (mcVersion) {
+        version = paperBuild ? `${mcVersion} (Paper ${paperBuild})` : mcVersion;
+      }
     } catch {
       // SSM/SSH unavailable — port probe is still useful.
     }
@@ -340,6 +366,7 @@ fi
     portOpen,
     serviceActive,
     playerSummary,
+    version,
     connectAddress,
   };
 }

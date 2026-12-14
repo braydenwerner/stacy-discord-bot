@@ -1,4 +1,4 @@
-import { isFavoredUser } from "@/utils/favoredUsers";
+import { isStacyOwner } from "@/utils/stacyOwner";
 import { enqueuePullRequest } from "@/utils/prQueue";
 import { getToolMessage } from "@/utils/getToolMessage";
 import { truncateMessage } from "@/utils/truncateMessage";
@@ -21,8 +21,10 @@ export const openPullRequestTool = new DynamicStructuredTool({
   func: async ({ task }, _runManager, config) => {
     const message = getToolMessage(config);
 
-    // Hard gate: only the owner may open PRs (the real boundary, independent of persona).
-    if (!isFavoredUser(message.author.id)) {
+    // Hard gate: only the owner may open PRs (the real boundary, independent of
+    // persona). This used to check the nice list, which let anyone the owner
+    // made "nice" launch paid Cursor agents.
+    if (!isStacyOwner(message.author.id)) {
       message.reply(truncateMessage("I can't open pull requests for you."));
       return "";
     }

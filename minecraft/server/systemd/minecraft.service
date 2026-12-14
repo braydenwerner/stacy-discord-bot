@@ -18,7 +18,9 @@ ExecStopPost=/opt/minecraft/scripts/post-stop-backup.sh
 
 Restart=on-failure
 RestartSec=10
-TimeoutStopSec=120
+# Also bounds ExecStopPost: the post-stop S3 backup of a ~4 GB world takes
+# 2-3 minutes, so 120s killed it mid-upload.
+TimeoutStopSec=600
 LimitNOFILE=65535
 
 [Install]

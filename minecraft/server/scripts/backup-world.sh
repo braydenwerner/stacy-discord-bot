@@ -22,17 +22,30 @@ if [[ ! -d "${WORLD_DIR}" ]]; then
 fi
 
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-ARCHIVE="/tmp/mc-data-${STAMP}.tar.gz"
+STAGING_DIR="/opt/minecraft/backup-staging"
+ARCHIVE="${STAGING_DIR}/mc-data-${STAMP}.tar.gz"
 S3_KEY="${ARCHIVE_PREFIX}${STAMP}.tar.gz"
 BACKUP_SOURCE="${BACKUP_SOURCE:-manual}"
 
-tar -czf "${ARCHIVE}" -C "${SERVER_DIR}" world world_nether world_the_end 2>/dev/null \
-  || tar -czf "${ARCHIVE}" -C "${SERVER_DIR}" world
+# Staged on the real EBS volume, not /tmp (tmpfs) - a multi-GB archive there
+# competes with the JVM heap for RAM and can OOM-kill the running server.
+mkdir -p "${STAGING_DIR}"
+# Root (cron periodic/idle backups) and the minecraft user (systemd post-stop
+# hook) both stage here. If root creates it first it ends up root-owned and
+# every post-stop backup fails with "Permission denied", so hand it back.
+if [[ "${EUID}" -eq 0 ]]; then
+  chown minecraft:minecraft "${STAGING_DIR}"
+fi
+trap 'rm -f "${ARCHIVE}"' EXIT
+
+LEGACY_DIRS=()
+[[ -d "${SERVER_DIR}/world_nether" ]] && LEGACY_DIRS+=(world_nether)
+[[ -d "${SERVER_DIR}/world_the_end" ]] && LEGACY_DIRS+=(world_the_end)
+tar -czf "${ARCHIVE}" -C "${SERVER_DIR}" world "${LEGACY_DIRS[@]}"
 
 aws s3 cp "${ARCHIVE}" "s3://${BACKUP_BUCKET}/${S3_KEY}" \
   --metadata "source=${BACKUP_SOURCE}" \
   --region "${AWS_REGION}"
-rm -f "${ARCHIVE}"
 echo "Backed up data to s3://${BACKUP_BUCKET}/${S3_KEY}"
 
 prune_old_backups() {

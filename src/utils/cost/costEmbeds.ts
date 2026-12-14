@@ -59,7 +59,7 @@ export function buildTotalCostEmbed(report: TotalCostReport): EmbedBuilder {
     embed.addFields({
       name: "Activate credits remaining (est.)",
       value: clampField(
-        `${usd(aws.promoCreditRemainingUsd)}\n_Based on AWS_PROMO_CREDIT_USD minus credits used in this period._`,
+        `${usd(aws.promoCreditRemainingUsd)}\n_Based on \`AWS_PROMO_CREDIT_USD\` minus credits used in this period._`,
       ),
       inline: true,
     });

@@ -31,3 +31,34 @@ export function getUserTokensToday(userId: string): number {
     .get(userId, pacificDay()) as { total: number } | undefined;
   return row?.total ?? 0;
 }
+
+export type UserSpendRow = {
+  user_id: string;
+  input_tokens: number;
+  output_tokens: number;
+  model_calls: number;
+};
+
+/** Per-user token totals from `sinceDay` (Pacific yyyy-mm-dd) onward, biggest first. */
+export function getUserSpendSince(sinceDay: string): UserSpendRow[] {
+  return getDb()
+    .prepare(
+      `SELECT user_id,
+              SUM(input_tokens) AS input_tokens,
+              SUM(output_tokens) AS output_tokens,
+              SUM(model_calls) AS model_calls
+       FROM user_daily_usage
+       WHERE day >= ?
+       GROUP BY user_id
+       ORDER BY SUM(input_tokens) + SUM(output_tokens) * 5 DESC`,
+    )
+    .all(sinceDay) as UserSpendRow[];
+}
+
+/** Earliest day with per-user tracking, or null if nothing is recorded yet. */
+export function getFirstTrackedDay(): string | null {
+  const row = getDb()
+    .prepare("SELECT MIN(day) AS day FROM user_daily_usage")
+    .get() as { day: string | null } | undefined;
+  return row?.day ?? null;
+}

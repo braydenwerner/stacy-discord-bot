@@ -19,9 +19,26 @@ import {
 import { requireEquality } from "@/utils/equalityRole";
 import { getToolMessage } from "@/utils/getToolMessage";
 import { formatError, formatErrorForUser } from "@/utils/formatError";
-import { toolError, toolOk } from "@/utils/toolResult";
+import { embedToText } from "@/utils/embedToText";
+import { toolData, toolError, toolOk } from "@/utils/toolResult";
+import type { EmbedBuilder, Message } from "discord.js";
 import { DynamicStructuredTool } from "@langchain/core/tools";
 import { z } from "zod";
+
+/** Lookups hand the data back to the model; the card is posted only on request. */
+async function lookupResult(
+  message: Message,
+  embed: EmbedBuilder,
+  showCard: boolean | undefined,
+): Promise<string> {
+  if (showCard) await message.reply({ embeds: [embed] });
+  return toolData(
+    embedToText(embed) +
+      (showCard
+        ? "\n\nThe card was already posted; reply briefly without repeating all of it."
+        : "\n\nNo card was posted; answer their question from this data."),
+  );
+}
 
 export const manageMinecraftTool = new DynamicStructuredTool({
   name: "manageMinecraft",
@@ -30,7 +47,8 @@ export const manageMinecraftTool = new DynamicStructuredTool({
     "Use start/wake/boot, stop/shut down, status (EC2 + port + service + players), " +
     "logs (recent Paper/system logs), backups (S3 archive list), or metrics (CPU, EBS IOPS/throughput, network, load/mem/disk). " +
     "Anyone can start or inspect; stop requires Equality role, server admin, or bot owner. " +
-    "Server console commands (whitelist, op, etc.) are only via /minecraft command — not this tool.",
+    "Server console commands (whitelist, op, etc.) are only via /minecraft command — not this tool. " +
+    "status/logs/backups/metrics return the data so you can answer directly; set showCard only when they ask to see the card/report.",
   schema: z.object({
     action: z
       .enum(["start", "stop", "status", "logs", "backups", "metrics"])
@@ -44,8 +62,12 @@ export const manageMinecraftTool = new DynamicStructuredTool({
       .max(60)
       .optional()
       .describe("For logs: number of lines per section (default 25)"),
+    showCard: z
+      .boolean()
+      .optional()
+      .describe("For status/logs/backups/metrics: also post the full card in Discord."),
   }),
-  func: async ({ action, logLines }, _runManager, config) => {
+  func: async ({ action, logLines, showCard }, _runManager, config) => {
     const message = getToolMessage(config);
 
     const configError = getMinecraftConfigError();
@@ -57,9 +79,7 @@ export const manageMinecraftTool = new DynamicStructuredTool({
     try {
       if (action === "status") {
         const health = await getMinecraftHealth();
-        const embed = buildMinecraftStatusEmbed(health);
-        await message.reply({ embeds: [embed] });
-        return toolOk(`Minecraft status: EC2 ${health.ec2State}`);
+        return lookupResult(message, buildMinecraftStatusEmbed(health), showCard);
       }
 
       if (action === "start") {
@@ -73,8 +93,7 @@ export const manageMinecraftTool = new DynamicStructuredTool({
 
       if (action === "logs" || action === "metrics") {
         const embed = await getMinecraftObserveEmbed(action, { logLines });
-        await message.reply({ embeds: [embed] });
-        return toolOk(`Minecraft ${action} retrieved.`);
+        return lookupResult(message, embed, showCard);
       }
 
       if (action === "backups") {
@@ -84,10 +103,7 @@ export const manageMinecraftTool = new DynamicStructuredTool({
           return toolError(text);
         }
         const { bucket, backups } = await getMinecraftBackupReport(8);
-        const embed = buildMinecraftBackupsEmbed(bucket, backups);
-        await message.reply({ embeds: [embed] });
-        const summary = `Listed ${backups.length} backup${backups.length === 1 ? "" : "s"} from ${bucket}.`;
-        return toolOk(summary);
+        return lookupResult(message, buildMinecraftBackupsEmbed(bucket, backups), showCard);
       }
 
       const denied = await requireEquality(message);

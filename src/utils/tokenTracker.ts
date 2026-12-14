@@ -31,7 +31,7 @@ function ensureTotalsLoaded(): void {
   totalsLoaded = true;
 }
 
-function cost(inputTokens: number, outputTokens: number): number {
+export function estimateCostUsd(inputTokens: number, outputTokens: number): number {
   return (inputTokens / 1e6) * INPUT_PER_1M + (outputTokens / 1e6) * OUTPUT_PER_1M;
 }
 
@@ -62,7 +62,7 @@ export function getUsageSnapshot(): UsageSnapshot {
     totalInput,
     totalOutput,
     totalCalls,
-    totalCost: cost(totalInput, totalOutput),
+    totalCost: estimateCostUsd(totalInput, totalOutput),
   };
 }
 
@@ -76,10 +76,10 @@ export function startTokenReporter(intervalMs = MS_IN_ONE_HOUR): void {
   const minutes = Math.round(intervalMs / MS_IN_ONE_MINUTE);
   reporter = setInterval(() => {
     console.log(
-      `[tokens] last ${minutes}m: ${windowInput} in / ${windowOutput} out / ~$${cost(
+      `[tokens] last ${minutes}m: ${windowInput} in / ${windowOutput} out / ~$${estimateCostUsd(
         windowInput,
         windowOutput,
-      ).toFixed(4)} (${windowCalls} calls) | total: ${totalInput} in / ${totalOutput} out / ~$${cost(
+      ).toFixed(4)} (${windowCalls} calls) | total: ${totalInput} in / ${totalOutput} out / ~$${estimateCostUsd(
         totalInput,
         totalOutput,
       ).toFixed(4)} (${totalCalls} calls)`,

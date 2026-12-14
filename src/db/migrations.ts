@@ -104,6 +104,39 @@ const MIGRATIONS: string[] = [
       value TEXT NOT NULL
     );
   `,
+  `
+    -- Per-user daily token spend, for per-tier daily budgets (day = Pacific date).
+    CREATE TABLE IF NOT EXISTS user_daily_usage (
+      user_id TEXT NOT NULL,
+      day TEXT NOT NULL,
+      input_tokens INTEGER NOT NULL DEFAULT 0,
+      output_tokens INTEGER NOT NULL DEFAULT 0,
+      model_calls INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (user_id, day)
+    );
+
+    -- Long-term facts a user asked Stacy to remember about them.
+    CREATE TABLE IF NOT EXISTS user_memories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NOT NULL,
+      text TEXT NOT NULL,
+      created_at INTEGER NOT NULL DEFAULT (unixepoch())
+    );
+    CREATE INDEX IF NOT EXISTS idx_user_memories_user_id
+      ON user_memories (user_id, id);
+
+    CREATE TABLE IF NOT EXISTS reminders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NOT NULL,
+      channel_id TEXT NOT NULL,
+      text TEXT NOT NULL,
+      due_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+      delivered_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_reminders_pending
+      ON reminders (delivered_at, due_at);
+  `,
 ];
 
 export function runMigrations(db: DatabaseSync): void {

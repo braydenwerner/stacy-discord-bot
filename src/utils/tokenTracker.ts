@@ -8,10 +8,10 @@ type UsageMetadata = {
   total_tokens?: number;
 };
 
-// gpt-4.1 pricing (USD per 1M tokens). Estimates - prices change, so update here.
-export const OPENAI_MODEL = "gpt-4.1";
-const INPUT_PER_1M = 2.0;
-const OUTPUT_PER_1M = 8.0;
+// gpt-6.1-terra pricing (USD per 1M tokens, standard context). Estimates - prices change, so update here.
+export const OPENAI_MODEL = "gpt-6.1-terra";
+const INPUT_PER_1M = 1.0;
+const OUTPUT_PER_1M = 5.0;
 
 let totalInput = 0;
 let totalOutput = 0;

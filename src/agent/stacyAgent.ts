@@ -3,42 +3,23 @@ import {
   stacyMiddleware,
   type StacyRunContext,
 } from "@/agent/stacyMiddleware";
+import { modelWithMaxTokens } from "@/agent/models";
 import { TIER_LIMITS, type Tier } from "@/agent/tiers";
 import { TOOL_REGISTRY } from "@/agent/toolRegistry";
 import { listMemories } from "@/db/memories";
 import { formatPacificDateTime } from "@/utils/formatPacificTime";
-import { OPENAI_MODEL } from "@/utils/tokenTracker";
 import {
   AIMessage,
   type BaseMessage,
   HumanMessage,
 } from "@langchain/core/messages";
-import { ChatOpenAI } from "@langchain/openai";
 import type { Message } from "discord.js";
 import { createAgent } from "langchain";
 
-// gpt-6.x models are reasoning models: temperature is fixed at the default, and
-// function tools only work through the Responses API (not Chat Completions).
-// Low effort keeps Discord replies snappy. One instance per tier so each tier
-// gets its own output-token cap.
-const makeModel = (maxTokens: number) =>
-  new ChatOpenAI({
-    model: OPENAI_MODEL,
-    useResponsesApi: true,
-    reasoning: { effort: "low" },
-    maxTokens,
-  });
-
-const MODELS: Record<Tier, ChatOpenAI> = {
-  member: makeModel(TIER_LIMITS.member.maxOutputTokens),
-  trusted: makeModel(TIER_LIMITS.trusted.maxOutputTokens),
-  owner: makeModel(TIER_LIMITS.owner.maxOutputTokens),
-};
-
-// The agent is built once with every tool; the middleware narrows tools,
-// model, prompt, and limits per message from the run context.
+// The agent is built once with every tool; the middleware picks the tools,
+// model (output cap sized to the spend budget), prompt, and limits per call.
 const agent = createAgent({
-  model: MODELS.member,
+  model: modelWithMaxTokens(TIER_LIMITS.member.maxOutputTokens),
   tools: TOOL_REGISTRY.map((entry) => entry.tool),
   middleware: [stacyMiddleware],
 });
@@ -135,7 +116,6 @@ export async function runStacy(options: {
     userId: message.author.id,
     tier,
     systemPrompt: buildSystemPrompt(persona, message),
-    model: MODELS[tier],
     counters: newRunCounters(),
   };
 
@@ -156,7 +136,7 @@ export async function runStacy(options: {
       ? last.text
       : "";
   console.log(
-    `[agent] user=${message.author.id} tier=${tier} modelCalls=${context.counters.modelCalls} toolCalls=${context.counters.toolCalls}`,
+    `[agent] user=${message.author.id} tier=${tier} modelCalls=${context.counters.modelCalls} toolCalls=${context.counters.toolCalls} cost=$${context.counters.costUsd.toFixed(4)}${context.counters.hitCostCap ? " (hit cost cap)" : ""}`,
   );
   return { text, didAction: context.counters.didAction };
 }

@@ -32,6 +32,11 @@ export type TierLimits = {
   dailyTokens: number;
   /** Minimum gap between messages Stacy will answer. */
   cooldownMs: number;
+  /**
+   * Hard cap on estimated OpenAI spend for one message (all model calls in
+   * the run). Checked before every call against a worst-case estimate.
+   */
+  runCostCapUsd: number;
 };
 
 // Terra is ~$1 in / $5 out per 1M tokens, so a member's daily cap is roughly
@@ -45,6 +50,7 @@ export const TIER_LIMITS: Record<Tier, TierLimits> = {
     maxImages: 1,
     dailyTokens: 75_000,
     cooldownMs: 5_000,
+    runCostCapUsd: 0.02,
   },
   trusted: {
     modelCallsPerRun: 8,
@@ -54,6 +60,7 @@ export const TIER_LIMITS: Record<Tier, TierLimits> = {
     maxImages: 3,
     dailyTokens: 400_000,
     cooldownMs: 2_000,
+    runCostCapUsd: 0.03,
   },
   owner: {
     modelCallsPerRun: 12,
@@ -63,6 +70,7 @@ export const TIER_LIMITS: Record<Tier, TierLimits> = {
     maxImages: 4,
     dailyTokens: Number.POSITIVE_INFINITY,
     cooldownMs: 0,
+    runCostCapUsd: 0.05,
   },
 };
 

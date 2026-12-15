@@ -365,7 +365,7 @@ export default {
         await interaction.deferReply();
 
         const member = interaction.member as GuildMember | null;
-        const ok = await playTrack(
+        const { ok } = await playTrack(
           {
             channel: interaction.channel,
             member,

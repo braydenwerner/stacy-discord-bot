@@ -52,9 +52,11 @@ process.on("SIGTERM", shutdown);
 
     // youtubei.js streaming breaks without a cookie (decipher errors). yt-dlp is the
     // reliable path on the Pi; search still uses Innertube.
+    // Don't enable generateWithPoToken: YouTube answers searches made with the
+    // locally generated token with a 400 "automated queries" page, so every
+    // search came back empty. Streaming goes through yt-dlp and doesn't need it.
     await player.extractors.register(YoutubeiExtractor, {
       ...(process.env.YOUTUBE_COOKIE ? { cookie: process.env.YOUTUBE_COOKIE } : {}),
-      generateWithPoToken: true,
       useYoutubeDL: true,
       disablePlayer: true,
       streamOptions: { useClient: "ANDROID" },

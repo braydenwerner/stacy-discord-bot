@@ -36,24 +36,39 @@ export function playTargetFromPlaylistTrack(track: PlaylistTrack): PlayTarget {
   };
 }
 
+export type PlayOutcome =
+  | { ok: true; title: string }
+  | { ok: false; notFound: true; query: string }
+  | { ok: false; notFound?: false };
+
+/** Search text for a title/artist pair. "by" hurts YouTube relevance, so it's omitted. */
+export function buildSearchQuery(target: PlayTarget): string {
+  return [target.songName?.trim(), target.artist?.trim()]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/**
+ * Searches and plays a track. With `replyOnNotFound: false` an empty search
+ * result is returned to the caller instead of posting "Couldn't find that song."
+ */
 export async function playTrack(
   ctx: PlayContext,
   target: PlayTarget,
-): Promise<boolean> {
+  { replyOnNotFound = true }: { replyOnNotFound?: boolean } = {},
+): Promise<PlayOutcome> {
   const voiceChannel = ctx.member?.voice?.channel;
   if (!voiceChannel) {
     await ctx.reply("You need to be in a voice channel to play music!");
-    return false;
+    return { ok: false };
   }
 
   const url = target.url?.trim() || undefined;
-  const songName = target.songName?.trim() || "";
-  const artist = target.artist?.trim();
-  const query = `${songName} ${artist ? `by ${artist}` : ""}`.trim();
+  const query = buildSearchQuery(target);
 
   if (!url && !query) {
     await ctx.reply("Nothing to play — provide a title or URL.");
-    return false;
+    return { ok: false };
   }
 
   try {
@@ -65,8 +80,8 @@ export async function playTrack(
     });
 
     if (!searchResult?.tracks?.length) {
-      await ctx.reply("Couldn't find that song.");
-      return false;
+      if (replyOnNotFound) await ctx.reply("Couldn't find that song.");
+      return { ok: false, notFound: true, query: url || query };
     }
 
     tagTracksWithRequest(searchResult.tracks, ctx);
@@ -87,17 +102,17 @@ export async function playTrack(
 
     if (!track) {
       await ctx.reply("Failed to play song.");
-      return false;
+      return { ok: false };
     }
 
     syncQueueRequestMetadata(queue, ctx);
     tagTracksWithRequest(searchResult.tracks, ctx);
 
-    return true;
+    return { ok: true, title: `${track.title} by ${track.author}` };
   } catch (error) {
     console.error("[music] playTrack failed:", error);
     await ctx.reply(formatErrorForUser(error));
-    return false;
+    return { ok: false };
   }
 }
 

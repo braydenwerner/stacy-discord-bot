@@ -1,6 +1,7 @@
 import { EMBED_DESCRIPTION_MAX_LENGTH, emojis } from "@/constants/constants";
 // import { lyricsExtractor as lyricsExtractorSuper } from "@discord-player/extractor";
 import { truncateMessage } from "@/utils/truncateMessage";
+import { toolError } from "@/utils/toolResult";
 import { formatErrorForUser } from "@/utils/formatError";
 import { DynamicStructuredTool } from "@langchain/core/tools";
 import type { RunnableConfig } from "@langchain/core/runnables";
@@ -56,6 +57,7 @@ export const playSongTool = new DynamicStructuredTool({
   name: "playSong",
   description:
     "Plays a song. ONLY PROVIDE A URL IF GIVEN. " +
+    "If the user names only an artist or genre, pick one of their best-known songs and pass songName + artist. " +
     "Use playlist (+ optional trackName) to play from the requester's saved playlists; random if trackName omitted.",
   schema: playMusicSchema,
   func: async (
@@ -93,11 +95,14 @@ export const playSongTool = new DynamicStructuredTool({
         playLabel = track.name;
       }
 
-      const query = target.url || `${target.songName ?? ""} ${target.artist ? `by ${target.artist}` : ""}`.trim();
-      console.log("query: ", query);
-
-      const ok = await playTrack(ctx, target);
-      if (ok && playLabel && playPlaylist) {
+      const outcome = await playTrack(ctx, target, { replyOnNotFound: false });
+      if (!outcome.ok && outcome.notFound) {
+        // Hand back to the agent so it can retry with a better query or explain.
+        return toolError(
+          `No YouTube results for "${outcome.query}". Try once more with a more specific query (e.g. a well-known song title plus artist); if that also fails, tell the user briefly.`,
+        );
+      }
+      if (outcome.ok && playLabel && playPlaylist) {
         await message.reply(
           truncateMessage(
             `Playing **${playLabel}** from playlist **${playPlaylist}**.`,
